@@ -47,7 +47,7 @@ object MoveAdvisor {
             if (transfer != null) {
                 val transferCost = cardCost(transfer, state.trump)
                 val defenseCost = defense?.let { cardCost(it, state.trump) } ?: Int.MAX_VALUE
-                if (transferCost < defenseCost && canTransferWithinHand(state, uncovered.size)) {
+                if (transferCost < defenseCost && canTransferWithinHand(state, state.table.size + 1)) {
                     return MoveSuggestion(
                         MoveKind.TRANSFER,
                         transfer,
@@ -96,7 +96,7 @@ object MoveAdvisor {
 
     private fun canTransferWithinHand(state: GameSnapshot, uncoveredCount: Int): Boolean {
         val nextOpponent = state.opponentCardCounts.firstOrNull() ?: return false
-        val cardsToPass = uncoveredCount + 1
+        val cardsToPass = uncoveredCount
         return nextOpponent >= cardsToPass
     }
 
