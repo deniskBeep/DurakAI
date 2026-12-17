@@ -16,6 +16,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
+import android.os.Looper
 import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.WindowManager
@@ -62,6 +63,12 @@ class OverlayService : Service() {
     }
 
     private fun showBubble(message: String) {
+        // ImageReader callbacks run on a worker thread. All overlay view work
+        // must be performed on Android's main thread.
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            Handler(Looper.getMainLooper()).post { showBubble(message) }
+            return
+        }
         if (!android.provider.Settings.canDrawOverlays(this)) return
         if (bubble != null) {
             bubble?.text = message
