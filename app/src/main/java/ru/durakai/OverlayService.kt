@@ -147,7 +147,7 @@ class OverlayService : Service() {
                 try {
                     framesSeen++
                     if (framesSeen == 1 || framesSeen % 30 == 0) {
-                        showBubble("Durak AI\nЗахват активен • $width×$height")
+                        showBubble("Durak AI 0.3.2\nЗахват активен • $width×$height")
                     }
                     // Frames are intentionally processed in memory and immediately released.
                     // Card recognition will consume this callback in the next implementation stage.
