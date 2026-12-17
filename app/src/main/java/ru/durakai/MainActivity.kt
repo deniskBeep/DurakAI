@@ -25,6 +25,7 @@ class MainActivity : Activity() {
     private val textMuted = Color.rgb(157, 162, 170)
     private val accent = Color.rgb(190, 197, 207)
     private val requestCapture = 701
+    private var waitingForOverlayPermission = false
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
@@ -73,12 +74,28 @@ class MainActivity : Activity() {
 
     private fun requestOverlayThenCapture() {
         if (!Settings.canDrawOverlays(this)) {
+            waitingForOverlayPermission = true
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
             return
         }
+        launchCaptureConsent()
+    }
+
+    private fun launchCaptureConsent() {
+        waitingForOverlayPermission = false
         val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         @Suppress("DEPRECATION")
         startActivityForResult(manager.createScreenCaptureIntent(), requestCapture)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (waitingForOverlayPermission) {
+            waitingForOverlayPermission = false
+            if (Settings.canDrawOverlays(this)) {
+                launchCaptureConsent()
+            }
+        }
     }
 
     @Deprecated("Handled for compatibility with the minimum supported Android version")
@@ -127,7 +144,7 @@ class MainActivity : Activity() {
             "Подключён системный захват экрана. Автоматическое распознавание карт и расчёт вероятностей ещё предстоит реализовать и проверить."
         ), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
         content.addView(actionButton("Разрешить отображение поверх окон", false) {
-            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            requestOverlayThenCapture()
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(22) })
         content.addView(actionButton("Разрешить захват экрана и запустить  →", true) {
             requestOverlayThenCapture()
