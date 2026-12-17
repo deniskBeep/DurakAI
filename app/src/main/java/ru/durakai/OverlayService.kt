@@ -7,6 +7,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
+import android.graphics.Bitmap
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.ImageReader
@@ -17,6 +18,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Looper
+import java.util.concurrent.atomic.AtomicBoolean
 import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.WindowManager
@@ -37,6 +39,8 @@ class OverlayService : Service() {
     private var imageReader: ImageReader? = null
     private var worker: HandlerThread? = null
     private var framesSeen = 0
+    private var recognizer: CardScreenRecognizer? = null
+    private val recognitionBusy = AtomicBoolean(false)
 
     override fun onCreate() {
         super.onCreate()
@@ -147,10 +151,34 @@ class OverlayService : Service() {
                 try {
                     framesSeen++
                     if (framesSeen == 1 || framesSeen % 30 == 0) {
-                        showBubble("Durak AI 0.3.2\nЗахват активен • $width×$height")
+                        showBubble("Durak AI 0.4.0\\nЗахват активен • $width×$height")
                     }
-                    // Frames are intentionally processed in memory and immediately released.
-                    // Card recognition will consume this callback in the next implementation stage.
+                    // Local OCR runs periodically; frames remain in memory and are discarded.
+                    if (framesSeen % 30 == 0 && recognitionBusy.compareAndSet(false, true)) {
+                        try {
+                            val plane = image.planes[0]
+                            val pixelStride = plane.pixelStride
+                            val paddedWidth = plane.rowStride / pixelStride
+                            val padded = Bitmap.createBitmap(paddedWidth, height, Bitmap.Config.ARGB_8888)
+                            val buffer = plane.buffer
+                            buffer.rewind()
+                            padded.copyPixelsFromBuffer(buffer)
+                            val frame = Bitmap.createBitmap(padded, 0, 0, width, height)
+                            padded.recycle()
+                            val engine = recognizer ?: CardScreenRecognizer().also { recognizer = it }
+                            engine.recognize(frame) { result ->
+                                frame.recycle()
+                                recognitionBusy.set(false)
+                                showBubble(
+                                    "Durak AI 0.4.0\\nВерх: ${result.opponentText.ifBlank { "—" }}\\n" +
+                                    "Стол: ${result.tableText.ifBlank { "—" }}\\n" +
+                                    "Рука: ${result.handText.ifBlank { "—" }}"
+                                )
+                            }
+                        } catch (_: Exception) {
+                            recognitionBusy.set(false)
+                        }
+                    }
                 } finally {
                     image.close()
                 }
@@ -184,6 +212,8 @@ class OverlayService : Service() {
         projection = null
         worker?.quitSafely()
         worker = null
+        try { recognizer?.close() } catch (_: Exception) {}
+        recognizer = null
     }
 
     override fun onDestroy() {
