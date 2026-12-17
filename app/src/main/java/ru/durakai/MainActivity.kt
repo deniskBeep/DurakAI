@@ -90,7 +90,7 @@ class MainActivity : Activity() {
         })
 
         val status = TextView(this).apply {
-            text = "●  ПЕРВАЯ ВЕРСИЯ"
+            text = "●  ЛОКАЛЬНЫЙ ДВИЖОК ДОБАВЛЕН"
             textSize = 11f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.rgb(205, 211, 220))
@@ -101,7 +101,7 @@ class MainActivity : Activity() {
 
         val features = sectionCard(
             "Что уже доступно",
-            "Плавающая кнопка поверх игры и базовая основа приложения."
+            "Плавающая панель и локальный анализатор ходов: атака, отбой и перевод по доступным картам."
         )
         val featureParams = LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(22)
@@ -110,7 +110,7 @@ class MainActivity : Activity() {
 
         val next = sectionCard(
             "Что появится дальше",
-            "Распознавание карт, анализ стола, выбор хода и оценка вероятности победы."
+            "Следующий этап — захват экрана с твоего разрешения и распознавание карт. Сейчас карты для анализатора ещё не считываются автоматически."
         )
         val nextParams = LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(12)
@@ -132,7 +132,7 @@ class MainActivity : Activity() {
         }
         content.addView(launchButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
 
-        content.addView(label("Версия 0.1.1  •  Анализ игры пока не реализован", 11f, textMuted).apply {
+        content.addView(label("Версия 0.2.0  •  Анализатор ходов работает с распознанными картами", 11f, textMuted).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(22), 0, 0)
         })
