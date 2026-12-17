@@ -1,29 +1,189 @@
 package ru.durakai
-import android.app.*
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
+import android.media.ImageReader
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
 import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
 import android.os.IBinder
+import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.WindowManager
 import android.widget.TextView
 
 class OverlayService : Service() {
+    companion object {
+        const val EXTRA_RESULT_CODE = "projection_result_code"
+        const val EXTRA_RESULT_DATA = "projection_result_data"
+        private const val NOTIFICATION_ID = 1
+        private const val CHANNEL_ID = "durakai_capture"
+    }
+
     private var wm: WindowManager? = null
     private var bubble: TextView? = null
+    private var projection: MediaProjection? = null
+    private var virtualDisplay: VirtualDisplay? = null
+    private var imageReader: ImageReader? = null
+    private var worker: HandlerThread? = null
+    private var framesSeen = 0
+
     override fun onCreate() {
         super.onCreate()
-        val id = "durakai_overlay"
-        if (Build.VERSION.SDK_INT >= 26) getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(id,"Durak AI",NotificationManager.IMPORTANCE_LOW))
-        val n = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this,id).setContentTitle("Durak AI").setContentText("Плавающая панель активна").setSmallIcon(android.R.drawable.ic_menu_info_details).build()
-        else Notification.Builder(this).setContentTitle("Durak AI").setSmallIcon(android.R.drawable.ic_menu_info_details).build()
-        startForeground(1,n)
+        createNotificationChannel()
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        bubble = TextView(this).apply { text="AI"; textSize=16f; setTextColor(-1); setBackgroundColor(0xDD6C3CE7.toInt()); setPadding(22,16,22,16); setOnClickListener { text = if (text=="AI") "Durak AI\nАнализатор готовится" else "AI" } }
-        val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE
-        val p = WindowManager.LayoutParams(-2,-2,type,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT).apply { gravity=Gravity.TOP or Gravity.END; x=24; y=220 }
-        wm?.addView(bubble,p)
+        showBubble("Durak AI\nЗапуск захвата…")
     }
-    override fun onDestroy() { bubble?.let { wm?.removeView(it) }; bubble=null; super.onDestroy() }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            getSystemService(NotificationManager::class.java).createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "Durak AI — захват экрана", NotificationManager.IMPORTANCE_LOW)
+            )
+        }
+    }
+
+    private fun notification(): Notification {
+        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL_ID)
+        else @Suppress("DEPRECATION") Notification.Builder(this)
+        return builder.setContentTitle("Durak AI")
+            .setContentText("Захват экрана активен на устройстве")
+            .setSmallIcon(android.R.drawable.ic_menu_view)
+            .build()
+    }
+
+    private fun showBubble(message: String) {
+        if (!android.provider.Settings.canDrawOverlays(this)) return
+        if (bubble != null) {
+            bubble?.text = message
+            return
+        }
+        bubble = TextView(this).apply {
+            text = message
+            textSize = 13f
+            setTextColor(0xFFF0F1F3.toInt())
+            setBackgroundColor(0xEE292D33.toInt())
+            setPadding(22, 16, 22, 16)
+            setOnClickListener {
+                text = if (framesSeen > 0) "Durak AI\nЭкран получен: $framesSeen кадров\nРаспознавание — следующий этап"
+                else "Durak AI\nОжидание кадра…"
+            }
+        }
+        val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        else WindowManager.LayoutParams.TYPE_PHONE
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            type,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.END
+            x = 24
+            y = 220
+        }
+        try { wm?.addView(bubble, params) } catch (_: Exception) { bubble = null }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, 0) ?: 0
+        val data = if (Build.VERSION.SDK_INT >= 33) {
+            intent?.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent?.getParcelableExtra(EXTRA_RESULT_DATA)
+        }
+        if (resultCode == 0 || data == null) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification(),
+                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+                )
+            } else startForeground(NOTIFICATION_ID, notification())
+            startCapture(resultCode, data)
+        } catch (e: Exception) {
+            showBubble("Durak AI\nНе удалось начать захват")
+            stopSelf()
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun startCapture(resultCode: Int, data: Intent) {
+        val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        projection = manager.getMediaProjection(resultCode, data)
+        val metrics = DisplayMetrics()
+        @Suppress("DEPRECATION")
+        windowManager.defaultDisplay.getRealMetrics(metrics)
+        val width = metrics.widthPixels
+        val height = metrics.heightPixels
+        val density = metrics.densityDpi
+        worker = HandlerThread("DurakAI-ScreenCapture").also { it.start() }
+        val handler = Handler(worker!!.looper)
+        imageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2).apply {
+            setOnImageAvailableListener({ reader ->
+                val image = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
+                try {
+                    framesSeen++
+                    if (framesSeen == 1 || framesSeen % 30 == 0) {
+                        showBubble("Durak AI\nЗахват активен • $width×$height")
+                    }
+                    // Frames are intentionally processed in memory and immediately released.
+                    // Card recognition will consume this callback in the next implementation stage.
+                } finally {
+                    image.close()
+                }
+            }, handler)
+        }
+        projection?.registerCallback(object : MediaProjection.Callback() {
+            override fun onStop() {
+                stopCapture()
+                stopSelf()
+            }
+        }, handler)
+        virtualDisplay = projection?.createVirtualDisplay(
+            "DurakAI-Capture",
+            width,
+            height,
+            density,
+            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+            imageReader?.surface,
+            null,
+            handler
+        )
+        showBubble("Durak AI\nЗахват экрана активен")
+    }
+
+    private fun stopCapture() {
+        try { virtualDisplay?.release() } catch (_: Exception) {}
+        virtualDisplay = null
+        try { imageReader?.setOnImageAvailableListener(null, null); imageReader?.close() } catch (_: Exception) {}
+        imageReader = null
+        try { projection?.stop() } catch (_: Exception) {}
+        projection = null
+        worker?.quitSafely()
+        worker = null
+    }
+
+    override fun onDestroy() {
+        stopCapture()
+        bubble?.let { try { wm?.removeView(it) } catch (_: Exception) {} }
+        bubble = null
+        super.onDestroy()
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 }
