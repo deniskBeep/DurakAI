@@ -1,16 +1,18 @@
 package ru.durakai
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.media.projection.MediaProjectionManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
-import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -22,29 +24,28 @@ class MainActivity : Activity() {
     private val textMain = Color.rgb(238, 239, 241)
     private val textMuted = Color.rgb(157, 162, 170)
     private val accent = Color.rgb(190, 197, 207)
+    private val requestCapture = 701
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
-    private fun rounded(color: Int, radius: Int = 20, stroke: Int = Color.TRANSPARENT): GradientDrawable {
-        return GradientDrawable().apply {
+    private fun rounded(color: Int, radius: Int = 20, stroke: Int = Color.TRANSPARENT): GradientDrawable =
+        GradientDrawable().apply {
             setColor(color)
             cornerRadius = dp(radius).toFloat()
             if (stroke != Color.TRANSPARENT) setStroke(dp(1), stroke)
         }
-    }
 
-    private fun label(value: String, size: Float, color: Int, bold: Boolean = false): TextView {
-        return TextView(this).apply {
+    private fun label(value: String, size: Float, color: Int, bold: Boolean = false): TextView =
+        TextView(this).apply {
             text = value
             textSize = size
             setTextColor(color)
             if (bold) setTypeface(typeface, Typeface.BOLD)
             includeFontPadding = true
         }
-    }
 
-    private fun sectionCard(title: String, body: String): LinearLayout {
-        return LinearLayout(this).apply {
+    private fun card(title: String, body: String): LinearLayout =
+        LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = rounded(panel, 22)
             setPadding(dp(18), dp(16), dp(18), dp(16))
@@ -54,43 +55,62 @@ class MainActivity : Activity() {
                 setLineSpacing(dp(2).toFloat(), 1f)
             })
         }
-    }
 
-    private fun actionButton(title: String, filled: Boolean, action: () -> Unit): TextView {
-        return TextView(this).apply {
+    private fun actionButton(title: String, filled: Boolean, action: () -> Unit): TextView =
+        TextView(this).apply {
             text = title
             textSize = 14f
             gravity = Gravity.CENTER
             setTextColor(if (filled) Color.rgb(30, 33, 38) else textMain)
             typeface = Typeface.DEFAULT_BOLD
-            background = rounded(if (filled) accent else panelSoft, 16, if (filled) Color.TRANSPARENT else Color.rgb(65, 69, 77))
+            background = rounded(if (filled) accent else panelSoft, 16,
+                if (filled) Color.TRANSPARENT else Color.rgb(65, 69, 77))
             setPadding(dp(18), dp(16), dp(18), dp(16))
             isClickable = true
             isFocusable = true
             setOnClickListener { action() }
         }
+
+    private fun requestOverlayThenCapture() {
+        if (!Settings.canDrawOverlays(this)) {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            return
+        }
+        val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        @Suppress("DEPRECATION")
+        startActivityForResult(manager.createScreenCaptureIntent(), requestCapture)
+    }
+
+    @Deprecated("Handled for compatibility with the minimum supported Android version")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == requestCapture && resultCode == RESULT_OK && data != null) {
+            val service = Intent(this, OverlayService::class.java).apply {
+                putExtra(OverlayService.EXTRA_RESULT_CODE, resultCode)
+                putExtra(OverlayService.EXTRA_RESULT_DATA, data)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(service)
+            else startService(service)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(22), dp(28), dp(22), dp(28))
             setBackgroundColor(bg)
         }
-
         content.addView(label("DURAK AI", 12f, textMuted, true))
         content.addView(label("Твой помощник\nв переводном дураке", 28f, textMain, true).apply {
             setPadding(0, dp(12), 0, dp(8))
             setLineSpacing(dp(1).toFloat(), 1f)
         })
-        content.addView(label("Спокойный интерфейс. Умные подсказки — в следующих обновлениях.", 14f, textMuted).apply {
+        content.addView(label("Локальная обработка на телефоне. Без платного облачного ИИ.", 14f, textMuted).apply {
             setPadding(0, 0, 0, dp(22))
         })
-
         val status = TextView(this).apply {
-            text = "●  ЛОКАЛЬНЫЙ ДВИЖОК ДОБАВЛЕН"
+            text = "●  ВЕРСИЯ 0.3.0 • ЗАХВАТ ЭКРАНА"
             textSize = 11f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.rgb(205, 211, 220))
@@ -98,50 +118,35 @@ class MainActivity : Activity() {
             setPadding(dp(13), dp(8), dp(13), dp(8))
         }
         content.addView(status)
-
-        val features = sectionCard(
-            "Что уже доступно",
-            "Плавающая панель и локальный анализатор ходов: атака, отбой и перевод по доступным картам."
-        )
-        val featureParams = LinearLayout.LayoutParams(-1, -2).apply {
-            topMargin = dp(22)
-        }
-        content.addView(features, featureParams)
-
-        val next = sectionCard(
-            "Что появится дальше",
-            "Следующий этап — захват экрана с твоего разрешения и распознавание карт. Сейчас карты для анализатора ещё не считываются автоматически."
-        )
-        val nextParams = LinearLayout.LayoutParams(-1, -2).apply {
-            topMargin = dp(12)
-        }
-        content.addView(next, nextParams)
-
-        val overlayPermission = {
+        content.addView(card(
+            "Что уже реализовано",
+            "Графитовый интерфейс, плавающая панель и локальный модуль выбора атаки, отбоя и перевода по известным картам."
+        ), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(22) })
+        content.addView(card(
+            "Текущий этап",
+            "Подключён системный захват экрана. Автоматическое распознавание карт и расчёт вероятностей ещё предстоит реализовать и проверить."
+        ), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        content.addView(actionButton("Разрешить отображение поверх окон", false) {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-        }
-        val permissionButton = actionButton("Разрешить отображение поверх окон", false, overlayPermission)
-        content.addView(permissionButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(22) })
-
-        val launchButton = actionButton("Запустить плавающую панель  →", true) {
-            if (Settings.canDrawOverlays(this@MainActivity)) {
-                startForegroundService(Intent(this@MainActivity, OverlayService::class.java))
-            } else {
-                overlayPermission()
-            }
-        }
-        content.addView(launchButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-
-        content.addView(label("Версия 0.2.0  •  Анализатор ходов работает с распознанными картами", 11f, textMuted).apply {
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(22) })
+        content.addView(actionButton("Разрешить захват экрана и запустить  →", true) {
+            requestOverlayThenCapture()
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        content.addView(label(
+            "Захват включается только после системного подтверждения. Изображения экрана не сохраняются.",
+            11f, textMuted
+        ).apply {
             gravity = Gravity.CENTER
-            setPadding(0, dp(22), 0, 0)
+            setPadding(0, dp(18), 0, 0)
         })
-
-        val scroll = ScrollView(this).apply {
+        content.addView(label("Версия 0.3.0", 11f, textMuted).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(12), 0, 0)
+        })
+        setContentView(ScrollView(this).apply {
             setBackgroundColor(bg)
             isFillViewport = true
             addView(content)
-        }
-        setContentView(scroll)
+        })
     }
 }
