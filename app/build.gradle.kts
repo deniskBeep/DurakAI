@@ -5,7 +5,7 @@ plugins {
 android {
     namespace = "ru.durakai"
     compileSdk = 35
-    defaultConfig {
+    compileOptions {\n        sourceCompatibility = JavaVersion.VERSION_17\n        targetCompatibility = JavaVersion.VERSION_17\n    }\n    kotlinOptions { jvmTarget = "17" }\n    defaultConfig {
         applicationId = "ru.durakai"
         minSdk = 26
         targetSdk = 35
