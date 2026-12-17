@@ -127,7 +127,7 @@ class MainActivity : Activity() {
             setPadding(0, 0, 0, dp(22))
         })
         val status = TextView(this).apply {
-            text = "●  ВЕРСИЯ 0.3.2 • ЗАХВАТ ЭКРАНА"
+            text = "●  ВЕРСИЯ 0.4.0 • ЗАХВАТ ЭКРАНА"
             textSize = 11f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.rgb(205, 211, 220))
@@ -141,7 +141,7 @@ class MainActivity : Activity() {
         ), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(22) })
         content.addView(card(
             "Текущий этап",
-            "Подключён системный захват экрана. Автоматическое распознавание карт и расчёт вероятностей ещё предстоит реализовать и проверить."
+            "Подключён захват экрана и первый этап локального OCR: анализ зон соперника, стола и твоей руки. Точное распознавание всех карт ещё проверяется."
         ), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
         content.addView(actionButton("Разрешить отображение поверх окон", false) {
             requestOverlayThenCapture()
@@ -156,7 +156,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(0, dp(18), 0, 0)
         })
-        content.addView(label("Версия 0.3.2", 11f, textMuted).apply {
+        content.addView(label("Версия 0.4.0", 11f, textMuted).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(12), 0, 0)
         })
