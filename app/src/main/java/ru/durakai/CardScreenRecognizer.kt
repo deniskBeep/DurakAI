@@ -6,9 +6,8 @@ import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 
 /**
- * First local OCR pass for the known portrait table layout.
- * It extracts text from the opponent, table and hand zones; it does not
- * claim a card identity unless rank/suit parsing is added and validated.
+ * Experimental rank-token pass. This is NOT a complete card recognizer:
+ * suit, card boundaries and overlapping hand cards still require CV/model work.
  */
 class CardScreenRecognizer {
     private val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
@@ -16,7 +15,14 @@ class CardScreenRecognizer {
     data class Result(
         val opponentText: String,
         val tableText: String,
-        val handText: String
+        val handText: String,
+        val rankCandidates: List<String>
+    )
+
+    private val rankTokens = setOf(
+        "6", "7", "8", "9", "10",
+        "J", "Q", "K", "A",
+        "В", "Д", "К", "Т"
     )
 
     fun recognize(bitmap: Bitmap, callback: (Result) -> Unit) {
@@ -30,25 +36,41 @@ class CardScreenRecognizer {
             return Bitmap.createBitmap(bitmap, x, y, rw, rh)
         }
 
-        val opponent = crop(0.20f, 0.04f, 0.80f, 0.24f)
-        val table = crop(0.12f, 0.28f, 0.88f, 0.70f)
-        val hand = crop(0.00f, 0.70f, 1.00f, 0.99f)
+        val opponent = crop(0.10f, 0.03f, 0.90f, 0.27f)
+        val table = crop(0.05f, 0.25f, 0.95f, 0.72f)
+        val hand = crop(0.00f, 0.68f, 1.00f, 1.00f)
 
         val texts = arrayOf("", "", "")
+        val ranks = linkedSetOf<String>()
         var completed = 0
+
+        fun normalizeToken(raw: String): String? {
+            val token = raw.trim().uppercase()
+                .replace(".", "")
+                .replace("О", "0")
+            return token.takeIf { it in rankTokens }
+        }
+
         fun run(index: Int, image: Bitmap) {
             recognizer.process(InputImage.fromBitmap(image, 0))
                 .addOnSuccessListener { result ->
                     texts[index] = result.textBlocks.joinToString(" ") { it.text }
                         .replace("\\s+".toRegex(), " ")
                         .take(100)
+                    result.textBlocks.forEach { block ->
+                        block.lines.forEach { line ->
+                            line.elements.forEach { element ->
+                                normalizeToken(element.text)?.let { ranks.add(it) }
+                            }
+                        }
+                    }
                 }
                 .addOnFailureListener { texts[index] = "" }
                 .addOnCompleteListener {
                     image.recycle()
                     completed++
                     if (completed == 3) {
-                        callback(Result(texts[0], texts[1], texts[2]))
+                        callback(Result(texts[0], texts[1], texts[2], ranks.toList()))
                     }
                 }
         }
