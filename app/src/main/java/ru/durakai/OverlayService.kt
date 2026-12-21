@@ -39,6 +39,7 @@ class OverlayService : Service() {
     private var imageReader: ImageReader? = null
     private var worker: HandlerThread? = null
     private var framesSeen = 0
+    private var scansCompleted = 0
     private var recognizer: CardScreenRecognizer? = null
     private val recognitionBusy = AtomicBoolean(false)
 
@@ -151,7 +152,7 @@ class OverlayService : Service() {
                 try {
                     framesSeen++
                     if (framesSeen == 1 || framesSeen % 30 == 0) {
-                        showBubble("Durak AI 0.4.0\\nЗахват активен • $width×$height")
+                        showBubble("DURAK AI 0.4.2\nЗахват активен • $width×$height\nКадров получено: $framesSeen\nКарты: пока не распознаны")
                     }
                     // Local OCR runs periodically; frames remain in memory and are discarded.
                     if (framesSeen % 30 == 0 && recognitionBusy.compareAndSet(false, true)) {
@@ -169,10 +170,13 @@ class OverlayService : Service() {
                             engine.recognize(frame) { result ->
                                 frame.recycle()
                                 recognitionBusy.set(false)
+                                scansCompleted++
+                                // OCR reads interface text, not playing-card rank/suit.
+                                // Never present noisy OCR strings as recognized cards or fake advice.
                                 showBubble(
-                                    "Durak AI 0.4.0\\nВерх: ${result.opponentText.ifBlank { "—" }}\\n" +
-                                    "Стол: ${result.tableText.ifBlank { "—" }}\\n" +
-                                    "Рука: ${result.handText.ifBlank { "—" }}"
+                                    "DURAK AI 0.4.2\nЗахват активен • $width×$height\n" +
+                                    "Кадров получено: $framesSeen\nПроверок экрана: $scansCompleted\n" +
+                                    "Карты: пока не распознаны\nПодсказки: ожидают распознавания карт"
                                 )
                             }
                         } catch (_: Exception) {
@@ -200,7 +204,7 @@ class OverlayService : Service() {
             null,
             handler
         )
-        showBubble("Durak AI\nЗахват экрана активен")
+        showBubble("DURAK AI 0.4.2\nЗахват экрана активен\nКарты: пока не распознаны")
     }
 
     private fun stopCapture() {
