@@ -1,7 +1,7 @@
 package ru.durakai.engine
 
 /**
- * Local move evaluator for the 36-card, four-suit transferable Durak ruleset.
+ * Local move evaluator for the 24-card, four-suit transferable Durak ruleset.
  * It only reasons about cards explicitly supplied by the screen-recognition layer.
  */
 enum class MoveKind { ATTACK, DEFEND, TRANSFER, TAKE }
@@ -29,7 +29,9 @@ object MoveAdvisor {
     private val suitOrder = listOf(Suit.SPADES, Suit.CLUBS, Suit.DIAMONDS, Suit.HEARTS)
 
     fun suggest(state: GameSnapshot): MoveSuggestion {
-        if (state.hand.isEmpty()) {
+        // Ignore ranks 6-8: this app targets the 24-card ruleset (9 through ace).
+        val playableHand = state.hand.filter(DeckRules::isValidCard)
+        if (playableHand.isEmpty()) {
             return MoveSuggestion(MoveKind.TAKE, null, 100, "На руке нет карт.")
         }
 
@@ -40,9 +42,9 @@ object MoveAdvisor {
             }
 
             val transfer = if (state.canTransfer) {
-                bestTransfer(state, uncovered.first().attack)
+                bestTransfer(state.copy(hand = playableHand), uncovered.first().attack)
             } else null
-            val defense = bestDefense(state.hand, uncovered.first().attack, state.trump)
+            val defense = bestDefense(playableHand, uncovered.first().attack, state.trump)
 
             if (transfer != null) {
                 val transferCost = cardCost(transfer, state.trump)
@@ -69,8 +71,8 @@ object MoveAdvisor {
         }
 
         val tableRanks = state.table.flatMap { listOfNotNull(it.attack.rank, it.defense?.rank) }.toSet()
-        val candidates = state.hand.filter { it.rank in tableRanks }
-        val pool = if (candidates.isNotEmpty()) candidates else state.hand
+        val candidates = playableHand.filter { it.rank in tableRanks }
+        val pool = if (candidates.isNotEmpty()) candidates else playableHand
         val chosen = pool.minWithOrNull(compareBy<Card>({ cardCost(it, state.trump) }, { it.rank.value }, { suitOrder.indexOf(it.suit) }))
             ?: return MoveSuggestion(MoveKind.TAKE, null, 100, "Нет карты для атаки.")
         return MoveSuggestion(
@@ -82,11 +84,11 @@ object MoveAdvisor {
     }
 
     fun legalDefenses(hand: List<Card>, attack: Card, trump: Suit): List<Card> =
-        hand.filter { it.beats(attack, trump) }
+        hand.filter(DeckRules::isValidCard).filter { it.beats(attack, trump) }
             .sortedWith(compareBy<Card>({ cardCost(it, trump) }, { it.rank.value }))
 
     fun legalTransfers(hand: List<Card>, attack: Card): List<Card> =
-        hand.filter { it.rank == attack.rank }
+        hand.filter(DeckRules::isValidCard).filter { it.rank == attack.rank }
 
     private fun bestDefense(hand: List<Card>, attack: Card, trump: Suit): Card? =
         legalDefenses(hand, attack, trump).firstOrNull()
