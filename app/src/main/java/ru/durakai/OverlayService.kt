@@ -186,7 +186,7 @@ class OverlayService : Service() {
                                 showBubble(
                                     "DURAK AI 0.4.2\nЗахват активен • $width×$height\n" +
                                     "Кадров получено: $framesSeen\nПроверок экрана: $scansCompleted\n" +
-                                    "Карты: пока не распознаны\nПодсказки: ожидают распознавания карт"
+                                    "Карты: пока не распознаны\n$trumpStatus\nПодсказки: ожидают распознавания карт"
                                 )
                             }
                         } catch (_: Exception) {
