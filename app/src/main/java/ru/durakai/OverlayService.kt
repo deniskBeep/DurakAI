@@ -41,6 +41,8 @@ class OverlayService : Service() {
     private var framesSeen = 0
     private var scansCompleted = 0
     private var recognizer: CardScreenRecognizer? = null
+    private val trumpIndicatorRecognizer = TrumpIndicatorRecognizer()
+    private var lastTrumpReading: TrumpIndicatorRecognizer.Reading? = null
     private val recognitionBusy = AtomicBoolean(false)
 
     override fun onCreate() {
@@ -166,6 +168,14 @@ class OverlayService : Service() {
                             padded.copyPixelsFromBuffer(buffer)
                             val frame = Bitmap.createBitmap(padded, 0, 0, width, height)
                             padded.recycle()
+                            // The trump marker is UI state, not a card in the player's hand.
+                            // This first pass only distinguishes red/black ink; exact suit is not guessed.
+                            lastTrumpReading = trumpIndicatorRecognizer.analyze(frame)
+                            val trumpStatus = when (lastTrumpReading?.colorGroup) {
+                                TrumpIndicatorRecognizer.ColorGroup.RED -> "Козырь: красная масть (♥/♦), уточняется"
+                                TrumpIndicatorRecognizer.ColorGroup.BLACK -> "Козырь: чёрная масть (♠/♣), уточняется"
+                                else -> "Козырь: индикатор не распознан"
+                            }
                             val engine = recognizer ?: CardScreenRecognizer().also { recognizer = it }
                             engine.recognize(frame) { result ->
                                 frame.recycle()
