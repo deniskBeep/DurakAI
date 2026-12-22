@@ -1,15 +1,3 @@
-6_spades
-6_clubs
-6_diamonds
-6_hearts
-7_spades
-7_clubs
-7_diamonds
-7_hearts
-8_spades
-8_clubs
-8_diamonds
-8_hearts
 9_spades
 9_clubs
 9_diamonds
