@@ -66,6 +66,10 @@ public final class CardGlyphs {
         }
         return (double)diff/Math.max(1,union);
     }
+    private static final String[] SUITS = {"♣0000001111000000000001111110000000000111111000000000011111100000000000111110000000000001110000000111100110011110111111000011111111111111111111111111110000111111011111001001111100110001100011000000000110000000000000111100000000000011110000000000011111100000",
+"♦0000000110000000000000011100000000000011110000000000011111100000000011111111000000011111111110000011111111111110111111111111111111111111111111110011111111111100000111111111100000001111111100000000011111100000000000111100000000000001100000000000000110000000",
+"♠0000001100000000000000111000000000000111110000000000111111100000000111111111100000111111111111100111111111111110111111111111111111111111111111111111111111111111111111101011111001111001100000000000000111000000000000111110000000000011111100000000010000000000",
+"♥0000000000011000001110000111111001111110111111101111111111111111111111111111111111111111111111111111111111111110111111111111111011111111111111000111111111111000000111111111000000001111111000000000011111100000000000111100000000000001110000000000000010000000"};
     public static List<Hit> read(int[] pixels,int width){
         int height=pixels.length/width;
         byte[] ink=new byte[pixels.length];
@@ -92,6 +96,21 @@ public final class CardGlyphs {
                     }
             }
             int h=bottom-top+1,w=right-left+1;
+            if(left<18 && top>height*.34 && top<height*.46 && w>=39 && w<=54 && h>=39 && h<=57){
+                StringBuilder shape=new StringBuilder(256);
+                for(int row=0;row<16;row++)for(int col=0;col<16;col++){
+                    int pos=(top+(int)((row+.5)*h/16))*width+left+(int)((col+.5)*w/16);
+                    shape.append(ink[pos]==color?'1':'0');
+                }
+                double best=.26;
+                String suit=null;
+                for(String pattern:SUITS){
+                    if((color==2)!=("♥♦".indexOf(pattern.charAt(0))>=0))continue;
+                    double error=distance(shape.toString(),pattern.substring(1));
+                    if(error<best){best=error;suit=pattern.substring(0,1);}
+                }
+                if(suit!=null)hits.add(new Hit(left,top,suit,best));
+            }
             if(h<17 || h>82 || w<h*.12 || w>h*.55)continue;
             String rank=sample(ink,width,left,top,w,h,color,false);
             String suit=sample(ink,width,left,top,w,h,color,true);
