@@ -153,7 +153,7 @@ class OverlayService : Service() {
                 val image = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
                 try {
                     framesSeen++
-                    if (framesSeen == 1 || framesSeen % 30 == 0) {
+                    if (framesSeen == 1) {
                         showBubble("DURAK AI 0.4.2\nЗахват активен • $width×$height\nКадров получено: $framesSeen\nКарты: пока не распознаны")
                     }
                     // Local OCR runs periodically; frames remain in memory and are discarded.
@@ -167,7 +167,7 @@ class OverlayService : Service() {
                             buffer.rewind()
                             padded.copyPixelsFromBuffer(buffer)
                             val frame = Bitmap.createBitmap(padded, 0, 0, width, height)
-                            padded.recycle()
+                            if (frame !== padded) padded.recycle()
                             // The trump marker is UI state, not a card in the player's hand.
                             // This first pass only distinguishes red/black ink; exact suit is not guessed.
                             lastTrumpReading = trumpIndicatorRecognizer.analyze(frame)
