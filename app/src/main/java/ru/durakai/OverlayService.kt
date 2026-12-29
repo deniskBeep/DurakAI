@@ -157,7 +157,7 @@ class OverlayService : Service() {
                         showBubble("DURAK AI 0.4.2\nЗахват активен • $width×$height\nКадров получено: $framesSeen\nКарты: пока не распознаны")
                     }
                     // Local OCR runs periodically; frames remain in memory and are discarded.
-                    if (framesSeen % 30 == 0 && recognitionBusy.compareAndSet(false, true)) {
+                    if ((framesSeen == 1 || framesSeen % 15 == 0) && recognitionBusy.compareAndSet(false, true)) {
                         try {
                             val plane = image.planes[0]
                             val pixelStride = plane.pixelStride
@@ -176,18 +176,25 @@ class OverlayService : Service() {
                                 TrumpIndicatorRecognizer.ColorGroup.BLACK -> "Козырь: чёрная масть (♠/♣), уточняется"
                                 else -> "Козырь: индикатор не распознан"
                             }
-                            val engine = recognizer ?: CardScreenRecognizer().also { recognizer = it }
-                            engine.recognize(frame) { result ->
+                            try {
+                                val scaled = Bitmap.createScaledBitmap(frame, 400, (height * 400f / width).toInt().coerceAtLeast(1), true)
+                                try {
+                                    val pixels = IntArray(scaled.width * scaled.height)
+                                    scaled.getPixels(pixels, 0, scaled.width, 0, 0, scaled.width, scaled.height)
+                                    val hits = CardGlyphs.read(pixels, scaled.width)
+                                    val hand = hits.filter { it.y >= scaled.height * .69 }
+                                    val middle = hits.filter { it.y < scaled.height * .69 }
+                                    val marker = middle.firstOrNull { it.x < 45 && it.y in (scaled.height * .34).toInt()..(scaled.height * .50).toInt() }
+                                    val table = middle.filter { it !== marker }
+                                    val trump = marker?.let { "Козырь: " + it.card.last() } ?: trumpStatus
+                                    fun cards(group: List<CardGlyphs.Hit>) = group.joinToString(" ") { it.card }.ifEmpty { "—" }
+                                    showBubble("Рука: " + cards(hand) + "\nСтол: " + cards(table) + "\n" + trump)
+                                } finally {
+                                    if (scaled !== frame) scaled.recycle()
+                                }
+                            } finally {
                                 frame.recycle()
                                 recognitionBusy.set(false)
-                                scansCompleted++
-                                // OCR reads interface text, not playing-card rank/suit.
-                                // Never present noisy OCR strings as recognized cards or fake advice.
-                                showBubble(
-                                    "DURAK AI 0.4.2\nЗахват активен • $width×$height\n" +
-                                    "Кадров получено: $framesSeen\nПроверок экрана: $scansCompleted\n" +
-                                    "Карты: пока не распознаны\n$trumpStatus\nПодсказки: ожидают распознавания карт"
-                                )
                             }
                         } catch (_: Exception) {
                             recognitionBusy.set(false)
